@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node --check C:/Users/shaul/Desktop/Simulator2/js/simulator.js && echo \"simulator.js OK\"\nnode --check C:/Users/shaul/Desktop/Simulator2/js/renderer.js && echo \"renderer.js OK\"\nnode --check C:/Users/shaul/Desktop/Simulator2/js/app.js && echo \"app.js OK\")",
+      "Bash(where node:*)",
+      "Bash(winget install:*)",
+      "Bash(gh auth:*)",
+      "Bash(echo:*)",
+      "Read(//c/Program Files/GitHub CLI//**)",
+      "Read(//c/Users/shaul/AppData/Local/Programs/**)",
+      "Bash(\"/c/Program Files/GitHub CLI/gh.exe\" auth status 2>&1)",
+      "Bash(\"/c/Program Files/GitHub CLI/gh.exe\" auth login 2>&1)",
+      "Bash(git init:*)"
+    ]
+  }
+}

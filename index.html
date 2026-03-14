@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heat Diffusion Simulator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d0d1a;
+      color: #d8d8e8;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    #app { display: flex; width: 100%; height: 100%; }
+
+    /* ── Canvas area ─────────────────────────────────────── */
+    #canvas-container {
+      flex: 1;
+      overflow: auto;
+      background: #111120;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 12px;
+      gap: 8px;
+    }
+
+    #sim-canvas {
+      display: block;
+      cursor: crosshair;
+      image-rendering: pixelated;
+    }
+
+    /* Focus hint bar below canvas */
+    #focus-hint {
+      font-size: 11px;
+      color: #6868a0;
+      font-family: 'Consolas', monospace;
+      padding: 2px 0;
+      min-height: 18px;
+    }
+
+    /* ── Control panel ───────────────────────────────────── */
+    #control-panel {
+      width: 278px;
+      min-width: 278px;
+      background: #13132a;
+      border-left: 1px solid #1e1e44;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #ff7040;
+      text-align: center;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #1e1e44;
+    }
+
+    .section { display: flex; flex-direction: column; gap: 9px; }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #7878a8;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    /* ── Controls ────────────────────────────────────────── */
+    .ctrl {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    /* Keyboard-focused control highlight */
+    .ctrl-focused {
+      border-color: #5050c0 !important;
+      background: #18183a !important;
+    }
+
+    /* Keyboard-focused button / checkbox highlight */
+    .elem-focused {
+      outline: 2px solid #7070d0 !important;
+      outline-offset: 3px;
+    }
+
+    .ctrl-label {
+      font-size: 12px;
+      color: #b0b0c8;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .ctrl-label .lname { display: flex; align-items: baseline; gap: 5px; }
+    .ctrl-label span.val {
+      font-family: 'Consolas', monospace;
+      font-size: 12px;
+      color: #e0e0f0;
+    }
+
+    /* Keyboard badge */
+    .kbd {
+      display: inline-block;
+      font-size: 9px;
+      font-family: 'Consolas', monospace;
+      background: #22224a;
+      border: 1px solid #4a4a80;
+      border-radius: 3px;
+      padding: 0px 4px;
+      color: #9090c8;
+      line-height: 1.6;
+    }
+
+    .ctrl-row { display: flex; align-items: center; gap: 6px; }
+
+    input[type="range"] {
+      flex: 1;
+      height: 4px;
+      accent-color: #ff7040;
+      cursor: pointer;
+    }
+
+    input[type="number"] {
+      width: 62px;
+      background: #0d0d1a;
+      border: 1px solid #2a2a50;
+      color: #e0e0f0;
+      padding: 3px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: 'Consolas', monospace;
+    }
+    input[type="number"]:focus { outline: 1px solid #ff7040; }
+
+    /* ── Buttons ─────────────────────────────────────────── */
+    .btn-row { display: flex; gap: 8px; }
+
+    button {
+      flex: 1;
+      background: #1a1a38;
+      border: 1px solid #3a3a70;
+      color: #d0d0e8;
+      padding: 7px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: #252550; border-color: #6060b0; }
+
+    #pause-btn { border-color: #ff7040; }
+    #pause-btn:hover { background: #ff7040; color: #fff; }
+    #pause-btn.paused { background: #1a3a20; border-color: #40c060; color: #70ff90; }
+    #pause-btn.paused:hover { background: #40c060; color: #000; }
+
+    #reset-btn:hover { background: #503030; border-color: #ff4040; color: #ffaaaa; }
+
+    /* ── Mode buttons (2×2 grid) ─────────────────────────── */
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    .mode-btn {
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #1a1a38;
+      border: 1px solid #3a3a70;
+      color: #b0b0d0;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    #btn-warm  { border-color: #664420; }
+    #btn-warm:hover,  #btn-warm.active  { background: #cc5500; border-color: #ff8840; color: #fff; }
+
+    #btn-cold  { border-color: #204466; }
+    #btn-cold:hover,  #btn-cold.active  { background: #1155bb; border-color: #4488ff; color: #fff; }
+
+    #btn-lava    { border-color: #5a2000; }
+    #btn-lava:hover,    #btn-lava.active    { background: #992200; border-color: #ff5500; color: #ffe0a0; }
+
+    #btn-iceberg { border-color: #103050; }
+    #btn-iceberg:hover, #btn-iceberg.active { background: #0a4070; border-color: #55aaff; color: #d0f0ff; }
+
+    #btn-delete { border-color: #505050; }
+    #btn-delete:hover, #btn-delete.active { background: #3a3a3a; border-color: #cccccc; color: #ffffff; }
+
+    /* ── Checkbox ────────────────────────────────────────── */
+    .check-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: #b0b0c8; cursor: pointer;
+    }
+    .check-row input[type="checkbox"] {
+      accent-color: #ff7040; width: 13px; height: 13px; cursor: pointer;
+    }
+
+    /* ── Stats ───────────────────────────────────────────── */
+    .stat-wide {
+      background: #0d0d1a;
+      border: 1px solid #1e1e44;
+      border-radius: 5px;
+      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .stat-wide .stat-name { font-size: 10px; color: #6868a0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-wide .stat-value { font-size: 14px; font-family: 'Consolas', monospace; color: #e0e0f0; }
+
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    .stat-box {
+      background: #0d0d1a;
+      border: 1px solid #1e1e44;
+      border-radius: 5px;
+      padding: 5px 8px;
+    }
+    .stat-name  { font-size: 10px; color: #6868a0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-value { font-size: 13px; font-family: 'Consolas', monospace; color: #e0e0f0; margin-top: 1px; }
+
+    /* ── Color legend ────────────────────────────────────── */
+    #color-legend {
+      height: 12px; border-radius: 4px;
+      background: linear-gradient(to right, #0a0a96, #1480dc, #00dcb4, #f0dc00, #dc1e00);
+    }
+    .legend-labels {
+      display: flex; justify-content: space-between;
+      font-size: 10px; color: #7878a0; margin-top: 3px;
+    }
+
+    /* ── Keyboard legend ─────────────────────────────────── */
+    .key-legend {
+      font-size: 10px;
+      color: #5858a0;
+      line-height: 1.7;
+      border-top: 1px solid #1e1e44;
+      padding-top: 8px;
+    }
+    .key-legend .krow { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Canvas + hint ────────────────────────────────── -->
+  <div id="canvas-container">
+    <canvas id="sim-canvas" width="400" height="400"></canvas>
+    <div id="focus-hint"></div>
+  </div>
+
+  <!-- ── Control panel ─────────────────────────────────── -->
+  <div id="control-panel">
+
+    <div class="panel-title">Heat Diffusion Simulator</div>
+
+    <!-- Grid -->
+    <div class="section">
+      <div class="section-title">Grid</div>
+
+      <div class="ctrl" id="ctrl-k">
+        <div class="ctrl-label">
+          <span class="lname">Grid size (k) <span class="kbd">G</span></span>
+          <span class="val" id="k-val">50</span>
+        </div>
+        <div class="ctrl-row">
+          <input type="range"  id="k-slider" min="2" max="200" value="50" step="1">
+          <input type="number" id="k-input"  min="2" max="500" value="50" step="1">
+        </div>
+      </div>
+
+      <div class="ctrl" id="ctrl-m">
+        <div class="ctrl-label">
+          <span class="lname">Cell pixels (m) <span class="kbd">P</span></span>
+          <span class="val" id="m-val">8</span>
+        </div>
+        <div class="ctrl-row">
+          <input type="range"  id="m-slider" min="1" max="32" value="8" step="1">
+          <input type="number" id="m-input"  min="1" max="64" value="8" step="1">
+        </div>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="grid-lines" checked>
+        Show grid lines (when m ≥ 3)
+      </label>
+    </div>
+
+    <!-- Simulation -->
+    <div class="section">
+      <div class="section-title">Simulation</div>
+
+      <div class="ctrl" id="ctrl-q">
+        <div class="ctrl-label">
+          <span class="lname">Speed (ticks/sec) <span class="kbd">T</span></span>
+          <span class="val" id="q-val">30</span>
+        </div>
+        <div class="ctrl-row">
+          <input type="range"  id="q-slider" min="1" max="240" value="30" step="1">
+          <input type="number" id="q-input"  min="1" max="1000" value="30" step="1">
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="pause-btn">Pause <span class="kbd">Space</span></button>
+        <button id="reset-btn">Reset <span class="kbd">Del</span></button>
+      </div>
+    </div>
+
+    <!-- Brush & Blocks mode -->
+    <div class="section">
+      <div class="section-title">Mode</div>
+
+      <div class="mode-grid">
+        <button class="mode-btn active" id="btn-warm">    ▲ Warm    <span class="kbd">W</span></button>
+        <button class="mode-btn"        id="btn-cold">    ▼ Cold    <span class="kbd">C</span></button>
+        <button class="mode-btn"        id="btn-lava">    ♨ Lava    <span class="kbd">L</span></button>
+        <button class="mode-btn"        id="btn-iceberg">  ❄ Iceberg <span class="kbd">I</span></button>
+        <button class="mode-btn" id="btn-delete" style="grid-column:1/-1">✕ Delete (erase clor) <span class="kbd">D</span></button>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="show-block-circles">
+        Show lava/iceberg circles
+      </label>
+
+      <div id="ctrl-energy" class="ctrl">
+        <div class="ctrl-label">
+          <span class="lname">Energy (clor/sec) <span class="kbd">E</span></span>
+          <span class="val" id="energy-val">10</span>
+        </div>
+        <div class="ctrl-row">
+          <input type="range"  id="energy-slider" min="0.1" max="200" value="10" step="0.1">
+          <input type="number" id="energy-input"  min="0.1" max="10000" value="10" step="0.1">
+        </div>
+      </div>
+
+      <div id="ctrl-radius" class="ctrl">
+        <div class="ctrl-label">
+          <span class="lname">Radius (cells) <span class="kbd">S</span></span>
+          <span class="val" id="radius-val">3</span>
+        </div>
+        <div class="ctrl-row">
+          <input type="range"  id="radius-slider" min="0.5" max="40" value="3" step="0.5">
+          <input type="number" id="radius-input"  min="0.5" max="200" value="3" step="0.5">
+        </div>
+      </div>
+
+      <!-- Block rate (shown only in lava/iceberg mode) -->
+      <div id="brate-section" style="display:none">
+        <div id="ctrl-brate" class="ctrl">
+          <div class="ctrl-label">
+            <span class="lname">Block rate (clor/tick) <span class="kbd">B</span></span>
+            <span class="val" id="brate-val">1</span>
+          </div>
+          <div class="ctrl-row">
+            <input type="range"  id="brate-slider" min="0.01" max="50" value="1" step="0.01">
+            <input type="number" id="brate-input"  min="0.001" max="1000" value="1" step="0.01">
+          </div>
+        </div>
+        <div style="font-size:10px; color:#555580; margin-top:2px; padding-left:6px">
+          Right-click canvas to remove a block
+        </div>
+      </div>
+    </div>
+
+    <!-- Color scale -->
+    <div class="section">
+      <div class="section-title">Color Scale</div>
+
+      <label class="check-row">
+        <input type="checkbox" id="auto-scale">
+        Auto-scale to current max
+      </label>
+
+      <div id="ctrl-maxclor" class="ctrl">
+        <div class="ctrl-label">
+          <span class="lname">Max clor ref <span class="kbd">V</span></span>
+          <span class="val" id="maxclor-val">100.0</span>
+        </div>
+        <div class="ctrl-row">
+          <input type="range"  id="maxclor-slider" min="0.01" max="500" value="100" step="0.01">
+          <input type="number" id="maxclor-input"  min="0.001" max="100000" value="100" step="0.1">
+        </div>
+      </div>
+
+      <div id="color-legend"></div>
+      <div class="legend-labels"><span>cold (0)</span><span>warm (max)</span></div>
+    </div>
+
+    <!-- Stats -->
+    <div class="section">
+      <div class="section-title">Stats</div>
+
+      <div class="stat-wide">
+        <span class="stat-name">Ticks elapsed</span>
+        <span class="stat-value" id="stat-ticks">0</span>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="stat-name">Max clor</div>
+          <div class="stat-value" id="stat-max">0.0000</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-name">Avg clor</div>
+          <div class="stat-value" id="stat-avg">0.0000</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-name">FPS</div>
+          <div class="stat-value" id="stat-fps">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-name">Grid cells</div>
+          <div class="stat-value" id="stat-cells">2,500</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Keyboard legend -->
+    <div class="key-legend">
+      <div style="color:#7070a0; font-size:10px; margin-bottom:4px; font-weight:600;">KEYBOARD</div>
+      <div class="krow">
+        <span><span class="kbd">G</span> grid</span>
+        <span><span class="kbd">P</span> pixels</span>
+        <span><span class="kbd">T</span> speed</span>
+        <span><span class="kbd">E</span> energy</span>
+        <span><span class="kbd">S</span> radius</span>
+        <span><span class="kbd">B</span> block rate</span>
+      </div>
+      <div class="krow" style="margin-top:3px">
+        <span><span class="kbd">W</span> warm</span>
+        <span><span class="kbd">C</span> cold</span>
+        <span><span class="kbd">D</span> delete</span>
+        <span><span class="kbd">L</span> lava</span>
+        <span><span class="kbd">I</span> iceberg</span>
+        <span><span class="kbd">Space</span> pause</span>
+        <span><span class="kbd">Del</span> reset</span>
+      </div>
+      <div class="krow" style="margin-top:3px">
+        <span><span class="kbd">↑↓</span> navigate sidebar (always)</span>
+      </div>
+      <div class="krow" style="margin-top:2px">
+        <span><span class="kbd">←→</span> adjust focused slider / move brush</span>
+      </div>
+      <div class="krow" style="margin-top:2px; color:#484880">
+        <span>Double-press any ctrl key → reset to default</span>
+      </div>
+      <div class="krow" style="margin-top:2px; color:#484880">
+        <span>Hold <span class="kbd">Shift</span> for ×5 step,  <span class="kbd">Ctrl</span> for ×20</span>
+      </div>
+    </div>
+
+  </div><!-- /control-panel -->
+</div><!-- /app -->
+
+<script src="js/simulator.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
